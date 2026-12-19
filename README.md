@@ -12,6 +12,13 @@ An addon for [Nexus Menu Map](https://github.com/Antipixel/nexus-map) by Antipix
 Nexus Menu Map must be installed, enabled and set to map mode. This addon doesn't change that plugin's
 code. It adds its own icons to the same interface and shows them only while the overview page is up.
 
+## What changed
+
+These fixes were vibe-coded with OpenAI Codex.
+
+- Turning off **Teleports on overview** or disabling the addon now restores region selection and hover controls without reopening the map. The addon leaves Nexus Menu Map's callbacks in place.
+- The RuneLite compatibility check now catches a failed Gradle build even when the log saves successfully.
+
 ## Config
 
 | Option | Default | |

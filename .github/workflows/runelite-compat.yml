@@ -42,6 +42,8 @@ jobs:
       # A download problem (such as "429 Too Many Requests") is tried again and never opens an issue
       - name: Build against the latest RuneLite release
         id: build
+        # Explicit Bash enables pipefail, so tee cannot mask a failed Gradle build.
+        shell: bash
         run: |
           chmod +x gradlew
           for attempt in 1 2 3; do

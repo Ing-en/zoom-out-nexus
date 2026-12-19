@@ -106,7 +106,7 @@ public class ZoomOutNexusPlugin extends Plugin
 	private Widget hoverWidget;
 	private Icon hoveredIcon;
 	private boolean pendingBuild;
-	private boolean shieldsHiddenByUs;
+	private final Map<Widget, ShieldState> shields = new IdentityHashMap<>();
 	/** Nexus Menu Map's own Respawn/Boat/Last Boat icons, hidden because "Boat / Respawn top-left" is off. */
 	private final Set<Widget> nexusGlobalsHidden = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -187,7 +187,7 @@ public class ZoomOutNexusPlugin extends Plugin
 		hoverWidget = null;
 		hoveredIcon = null;
 		pendingBuild = false;
-		shieldsHiddenByUs = false;
+		shields.clear();
 		nexusGlobalsHidden.clear();
 	}
 
@@ -219,10 +219,6 @@ public class ZoomOutNexusPlugin extends Plugin
 		{
 			clientThread.invokeLater(() ->
 			{
-				if (!config.hideShields())
-				{
-					restoreShields();
-				}
 				icons.forEach(this::applyAppearance);
 				setHovered(hoveredIcon, false);
 			});
@@ -246,10 +242,6 @@ public class ZoomOutNexusPlugin extends Plugin
 		{
 			pendingBuild = false;
 			build(window);
-			if (config.showTeleports())
-			{
-				disableRegionSelect(window);
-			}
 		}
 
 		if (!icons.isEmpty())
@@ -501,15 +493,18 @@ public class ZoomOutNexusPlugin extends Plugin
 			}
 		}
 
-		if (overview && config.hideShields())
+		if (!overview || !config.showTeleports())
 		{
-			for (Widget c : children)
+			restoreShields();
+			return;
+		}
+
+		boolean hide = config.hideShields();
+		for (Widget c : children)
+		{
+			if (!ownWidgets.contains(c) && isShield(c))
 			{
-				if (isShield(c) && !c.isSelfHidden())
-				{
-					c.setHidden(true);
-					shieldsHiddenByUs = true;
-				}
+				shields.computeIfAbsent(c, ShieldState::new).setHidden(c, hide);
 			}
 		}
 	}
@@ -531,45 +526,59 @@ public class ZoomOutNexusPlugin extends Plugin
 
 	private void restoreShields()
 	{
-		if (!shieldsHiddenByUs)
+		if (shields.isEmpty())
 		{
 			return;
 		}
-		shieldsHiddenByUs = false;
-
 		Widget window = client.getWidget(ID_PORTAL_WINDOW);
-		if (window == null)
-		{
-			return;
-		}
-
-		// Shields only exist on the overview page, so if it's up they should be visible again
-		boolean overview = isOverview(window.getDynamicChildren());
-		for (Widget c : window.getDynamicChildren())
-		{
-			if (isShield(c))
-			{
-				c.setHidden(!overview);
-			}
-		}
+		boolean overview = window != null && isOverview(window.getDynamicChildren());
+		shields.forEach((widget, state) -> state.restore(widget, overview));
+		shields.clear();
 	}
 
-	/**
-	 * Every teleport is on the overview already, so the shields stop opening the zoomed region pages:
-	 * no "Select" option and no hover lift. Nexus Menu Map recreates them each time the interface loads.
-	 */
-	private void disableRegionSelect(Widget window)
+	/** Pause region selection without deleting the host's mouse and operation callbacks. */
+	static final class ShieldState
 	{
-		for (Widget c : window.getDynamicChildren())
+		private final String[] actions;
+		private final boolean hadListener;
+		private boolean hiddenByUs;
+
+		ShieldState(Widget shield)
 		{
-			if (!ownWidgets.contains(c) && isShield(c))
+			String[] original = shield.getActions();
+			actions = original == null ? new String[0] : original.clone();
+			hadListener = shield.hasListener();
+			shield.clearActions();
+			shield.setHasListener(false);
+		}
+
+		void setHidden(Widget shield, boolean hide)
+		{
+			if (hide && !shield.isSelfHidden())
 			{
-				c.clearActions();
-				c.setHasListener(false);
-				c.setOnMouseOverListener((Object[]) null);
-				c.setOnMouseLeaveListener((Object[]) null);
-				c.setOnOpListener((Object[]) null);
-				c.setName("");
+				shield.setHidden(true);
+				hiddenByUs = true;
+			}
+			else if (!hide && hiddenByUs)
+			{
+				shield.setHidden(false);
+				hiddenByUs = false;
+			}
+		}
+
+		void restore(Widget shield, boolean overview)
+		{
+			for (int i = 0; i < actions.length; i++)
+			{
+				if (actions[i] != null)
+				{
+					shield.setAction(i, actions[i]);
+				}
+			}
+			shield.setHasListener(hadListener);
+			if (overview)
+			{
+				setHidden(shield, false);
 			}
 		}
 	}
